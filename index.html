@@ -1,82 +1,3 @@
-
-Liquidsoap Latency Fix
-Припейд тарифы Telekom
-TeleDisco
-Скачать MicroG RE
-Настройка модема BLOW
-Смена аккаунта Gallery Sync
-Wine label details
-Кто поет в видео
-Чижов после Пионер ФМ
-Выбор между Poco
-Обложка не соответствует тегам
-Black Week SIMon
-О sim.de
-Смена прошивки Poco F9 Pro
-Yoxo тариф
-Покупка глобальной прошивки
-Статистика радио
-Поиск 80s 90s VIBES
-Перевод описания SIM-карты
-Поиск песни Marea
-Соединение наушников JLab
-Рогань производят
-UF1602 не подходит для авто
-Сворачивание плеера
-150 Мбит
-Название фильма
-АвтоDJ после обновления
-Время запуска USB модема
-Прерывания радио AzuraCast
-Замена eSIM MG HS
-Франция
-Где купить KRAFT 2205-2
-Шоу продолжает выходить
-HV LV HH LH
-Решение звонка Telegram
-Схема метаданных
-Сброс пароля SSH
-Использование песен в радиоэфире
-Анализ кода радио
-Автодиджей перегружен
-Разбор врывов AutoDJ
-APK работа
-Liquidsoap Latency Fix
-Мы должны найти в HTML-коде ссылку на поток радио. Код предоставлен. Нужно найти строку, где определена константа STREAM_URL или что-то подобное. Просмотрим код.
-
-Вот фрагмент:
-
-javascript
-var STATION_LOGO   = 'https://i.postimg.cc/28VKXjCx/logo.png';
-var STREAM_URL     = 'https://radio.retrodanceradio.com/listen/retro_dance_radio/128';
-var AZURACAST_API  = 'https://radio.retrodanceradio.com/api/nowplaying/retro_dance_radio';
-var LASTFM_KEY     = '0cd72dd2343a7827721881b5fe407abe';
-Ссылка на поток: https://radio.retrodanceradio.com/listen/retro_dance_radio/128
-
-Ответ должен быть на русском. Покажем эту ссылку.
-
-Ссылка на поток радио в вашем коде:
-
-text
-https://radio.retrodanceradio.com/listen/retro_dance_radio/128
-Она assigned переменной STREAM_URL.
-
-срочно измени ее на эту https://stream.laut.fm/retrodance и дай мне новый измененный полный index.html
-User wants me to change the STREAM_URL to https://stream.laut.fm/retrodance and give back the full modified index.html. Let me find the exact line and replace it.
-
-The line is:
-
-text
-var STREAM_URL     = 'https://radio.retrodanceradio.com/listen/retro_dance_radio/128';
-Should become:
-
-text
-var STREAM_URL     = 'https://stream.laut.fm/retrodance';
-I need to output the full file with this change. That's a huge file but the user explicitly asked for the full modified index.html. I'll provide it.
-
-Готово. Вот полный изменённый index.html — заменена только переменная STREAM_URL:
-
-html
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -273,7 +194,7 @@ html
     var STREAM_URL     = 'https://stream.laut.fm/retrodance';
     var AZURACAST_API  = 'https://radio.retrodanceradio.com/api/nowplaying/retro_dance_radio';
     var LASTFM_KEY     = '0cd72dd2343a7827721881b5fe407abe';
-    var CACHE_KEY      = 'rd_cover_cache_v41'; // Новый алгоритм: старый кэш не используем
+    var CACHE_KEY      = 'rd_cover_cache_v41';
     var CACHE_TTL      = 7 * 24 * 60 * 60 * 1000;
     var DEBUG          = true;
 
@@ -301,9 +222,6 @@ html
       'car-man':         ['кар-мэн']
     };
 
-    /* ============================================================
-       РАСШИРЕННЫЙ СПИСОК СЛОВ-МАРКЕРОВ СБОРНИКОВ
-    ============================================================ */
     var COMPILATION_MARKERS = [
       'presents', 'mixed', 'hits', 'best', 'greatest', 'collection',
       'compilation', 'various', 'anthology', 'essential', 'ultimate',
@@ -329,9 +247,6 @@ html
     var reconnectTimer = null, reconnectAttempts = 0, playToken = 0;
     var wakeLock = null;
 
-    /* ============================================================
-       WEB WORKER ДЛЯ ОБХОДА ТРОТТЛИНГА
-    ============================================================ */
     var workerCode = `
       var timer = null;
       self.onmessage = function(e) {
@@ -525,7 +440,6 @@ html
       if (!a || !b) return 0;
       if (a === b) return 1;
 
-      // Допускаем разницу в пробелах/дефисах, но только как дополнительную проверку.
       var compactA = a.replace(/\s/g, '');
       var compactB = b.replace(/\s/g, '');
       if (compactA === compactB) return 0.98;
@@ -544,7 +458,6 @@ html
       }
       var dice = (2 * hit) / (as.length + bs.length);
 
-      // Полное совпадение набора слов важнее частичного совпадения коротких названий.
       if (hit === Math.min(as.length, bs.length) && Math.min(as.length, bs.length) >= 2) {
         dice = Math.max(dice, 0.88);
       }
@@ -626,7 +539,6 @@ html
               }
               var st = similarity(r.title, title);
 
-              // Строгие пороги: название трека и исполнитель должны совпасть одновременно.
               if (sa < (isFallback ? 0.65 : MIN_ARTIST_SCORE)) continue;
               if (st < (isFallback ? 0.92 : Math.max(MIN_TITLE_SCORE, 0.55))) continue;
 
@@ -728,9 +640,6 @@ html
       return search(artist + ' ' + title, false);
     }
 
-    /* ============================================================
-       СТРОГИЙ ПОИСК СТУДИЙНОГО АЛЬБОМА (Сборники ЗАПРЕЩЕНЫ)
-    ============================================================ */
     function fetchArtistCoverITunes(artist) {
       var q = encodeURIComponent(artist);
       return fetchWithTimeout('https://itunes.apple.com/search?term=' + q + '&limit=25&entity=album', 4500)
@@ -756,16 +665,13 @@ html
             }
           }
 
-          if (!bestNonComp) return null; // Если только сборники, возвращаем null, чтобы пошло фото
+          if (!bestNonComp) return null; 
           log('iTunes artist-only pick (studio album):', bestNonComp.artistName, '-', bestNonComp.collectionName);
           return bestNonComp.artworkUrl100.replace('100x100bb.jpg', '600x600bb.jpg').replace('100x100', '600x600');
         })
         .catch(function (e) { return null; });
     }
 
-    /* ============================================================
-       ПОИСК ФОТОГРАФИИ ИСПОЛНИТЕЛЯ (Если альбомов нет)
-    ============================================================ */
     function fetchArtistPhotoDeezer(artist) {
       return new Promise(function(resolve) {
         var cbName = 'dzArtistCb_' + Math.floor(Math.random() * 1000000);
@@ -876,8 +782,6 @@ html
         .catch(function () { return null; });
     }
 
-    // Проверяем не только наличие URL от каталога, но и реальную загрузку картинки браузером.
-    // Иначе API может вернуть ссылку, которая не открывается, и плеер останется с логотипом.
     function verifyCoverImage(url) {
       return new Promise(function(resolve) {
         if (!url || typeof url !== 'string') return resolve(false);
@@ -901,7 +805,6 @@ html
     }
 
     function fetchCoverExternal(artist, title) {
-      // Сначала ищем обложку самой записи. Каждый URL проверяем фактической загрузкой.
       return Promise.all([
         fetchCoverDeezer(artist, title),
         fetchCoverITunes(artist, title),
@@ -1033,7 +936,6 @@ html
         return;
       }
 
-      // Пока ищем, показываем логотип: старую/сомнительную картинку не выдаём за обложку.
       setMainCover(STATION_LOGO);
       log('Cover search started:', artist, '-', title);
 
@@ -1042,7 +944,6 @@ html
 
         if (result && result.url && result.url !== STATION_LOGO) {
           setMainCover(result.url);
-          // В долгий кэш попадают только совпадения именно по исполнителю И названию трека.
           if (result.exact) {
             coverCache[trackKey] = result.url;
             saveCache();
@@ -1053,8 +954,6 @@ html
           return;
         }
 
-        // Арт AzuraCast допускается только как резерв, не сохраняется в кэш,
-        // поскольку API может вернуть устаревшую или общую картинку.
         if (serverArt && serverArt !== STATION_LOGO) {
           log('No verified external cover; using AzuraCast art as temporary fallback');
           setMainCover(serverArt);
@@ -1346,23 +1245,3 @@ html
   </script>
 </body>
 </html>
-Что изменено
-Единственная строка (в начале JS):
-
-js
-// Было:
-var STREAM_URL     = 'https://radio.retrodanceradio.com/listen/retro_dance_radio/128';
-// Стало:
-var STREAM_URL     = 'https://stream.laut.fm/retrodance';
-⚠️ Важно учесть при переходе на laut.fm
-Метаданные трека по-прежнему берутся из AzuraCast API (AZURACAST_API), а не из laut.fm. То есть название трека и обложка будут от старого источника, а звук — от laut.fm. Если между ними будет рассинхрон (например, разные плейлисты), вы увидите неверную информацию о треке. Если нужно — могу переписать блок метаданных на парсинг laut.fm API.
-
-CORS/Referer: laut.fm обычно нормально отдаёт поток браузеру, но если плеер не запустится — проверьте консоль браузера на ошибки CORS или 403.
-
-Реконнект: в startRadio() и tryReconnect() к URL добавляется ?r=timestamp — для laut.fm это безопасно, но если сервер начнёт капризничать из-за параметров, можно убрать + '?r=' + Date.now().
-
-Скажите — сразу переписать блок получения метаданных (название + обложка) на laut.fm API, чтобы данные соответствовали новому потоку?
-
-
-Please check your browser extensions.
-Ad blockers, privacy protection, and similar browser extensions may intercept essential requests required by DeepSeek and affect normal use. If you encounter issues, try temporarily disabling the relevant extensions, or add DeepSeek to the whitelist, then refresh the page.
