@@ -43,11 +43,18 @@
     .accent { color: #e11d48; }
     #artist-el { font-size: 10px; font-weight: 700; color: #fb7185; text-transform: uppercase; letter-spacing: 0.3em; opacity: 0.85; margin-bottom: 8px; }
     #title-el { font-size: 18px; font-weight: 900; text-transform: uppercase; font-style: italic; letter-spacing: -0.02em; line-height: 1.25; min-height: 2.8em; display: flex; align-items: center; justify-content: center; padding: 0 8px; }
-    
-    /* Стили для официального виджета laut.fm */
-    .laut-widget-wrapper { width: 100%; margin-bottom: 24px; display: flex; justify-content: center; overflow: hidden; border-radius: 12px; }
-    .laut-widget-wrapper iframe { width: 100% !important; max-width: 100%; border-radius: 12px; border: none; }
-
+    .custom-player { display: flex; align-items: center; justify-content: center; gap: 20px; margin-bottom: 24px; }
+    .play-btn { width: 74px; height: 74px; border-radius: 50%; border: none; background: linear-gradient(135deg, #e11d48, #9f1239); color: white; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: 0 6px 20px rgba(225,29,72,0.4); transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); padding: 0; outline: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+    .play-btn:active { transform: scale(0.92); }
+    .play-btn svg { width: 34px; height: 34px; display: block; }
+    .ico-play-shape { transform: translateX(4px); }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spin { animation: spin 1s linear infinite; }
+    .side-btn { width: 74px; height: 74px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.04); color: rgba(255,255,255,0.85); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; outline: none; transition: all 0.2s ease; -webkit-tap-highlight-color: transparent; touch-action: manipulation; flex-shrink: 0; text-decoration: none; }
+    .side-btn:active { transform: scale(0.94); }
+    .laut-text { font-size: 13px; font-weight: 900; text-transform: uppercase; letter-spacing: -0.03em; color: rgba(255,255,255,0.9); display: block; line-height: 1; }
+    .side-btn.is-muted { color: #e11d48; background: rgba(225,29,72,0.12); border-color: rgba(225,29,72,0.2); }
+    .side-btn svg { width: 24px; height: 24px; display: block; }
     .tabs { display: flex; gap: 4px; width: 100%; padding: 4px; margin: 0 0 20px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); border-radius: 18px; }
     .tab-btn { flex: 1; border: 0; border-radius: 14px; padding: 10px 4px; background: transparent; color: rgba(255,255,255,0.42); cursor: pointer; font-size: 10px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.12em; transition: background 0.2s, color 0.2s, box-shadow 0.2s; -webkit-tap-highlight-color: transparent; }
     .tab-btn.active { background: #e11d48; color: white; box-shadow: 0 8px 22px rgba(225,29,72,0.25); }
@@ -111,17 +118,23 @@
         <p id="artist-el">Retro Radio</p>
         <p id="title-el">Нажмите Play</p>
       </div>
-      
+      <audio id="player" preload="auto" playsinline webkit-playsinline></audio>
       <div class="tabs" role="tablist" aria-label="Разделы radio">
         <button class="tab-btn active" id="tab-player" type="button" data-tab="player" role="tab" aria-selected="true">Плеер</button>
         <button class="tab-btn" id="tab-history" type="button" data-tab="history" role="tab" aria-selected="false">История</button>
         <button class="tab-btn" id="tab-contacts" type="button" data-tab="contacts" role="tab" aria-selected="false">Контакты</button>
       </div>
-
       <div class="tab-panel active" id="panel-player" role="tabpanel" aria-labelledby="tab-player">
-        <!-- Официальный виджет laut.fm -->
-        <div class="laut-widget-wrapper">
-          <iframe width="100%" height="150" id="widget" name="widget" border="0" style="border:0px" allowtransparency="true" scrolling="no" src="//laut.fm/widgets/player_for/retrodance?player%5Bstations%5D=retrodance&player%5Bcolor%5D%5Bcolor%5D=white&player%5Bcolor%5D%5Bbackground_to%5D=%2345000a&player%5Bcolor%5D%5Bbackground_from%5D=%232d000a&player%5Bshadow%5D=true&player%5Bdisplay%5D%5Bborder%5D%5Bradius%5D=12px&player%5Bborder%5D%5Bcolor%5D=%23cccccc&player%5Bborder%5D%5Bwidth%5D=0px&player%5Bbutton%5D%5Bcolor%5D%5Bbackground_to%5D=%23e11d48&player%5Bbutton%5D%5Bcolor%5D%5Bbackground_from%5D=%239f1239&player%5Bbutton%5D%5Bborder%5D%5Bcolor%5D=%23e11d48&player%5Bbutton%5D%5Bborder%5D%5Bwidth%5D=2px">widget</iframe>
+        <div class="custom-player">
+          <a href="https://laut.fm/retrodance" target="_blank" rel="noopener" class="side-btn" id="laut-btn" aria-label="Слушать на laut.fm"><span class="laut-text">LAUT.FM</span></a>
+          <button class="play-btn" id="play-btn" aria-label="Play/Pause">
+            <svg id="play-svg" class="ico-play-shape" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l11-7z"/></svg>
+          </button>
+          <button class="side-btn" id="mute-btn" type="button" aria-label="Выключить звук">
+            <svg id="mute-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path id="mute-path" d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05A4.5 4.5 0 0 0 16.5 12zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
+            </svg>
+          </button>
         </div>
       </div>
       <div class="tab-panel" id="panel-history" role="tabpanel" aria-labelledby="tab-history">
@@ -178,6 +191,7 @@
     'use strict';
 
     var STATION_LOGO   = 'https://i.postimg.cc/28VKXjCx/logo.png';
+    var STREAM_URL     = 'https://stream.laut.fm/retrodance';
     var AZURACAST_API  = 'https://radio.retrodanceradio.com/api/nowplaying/retro_dance_radio';
     var LASTFM_KEY     = '0cd72dd2343a7827721881b5fe407abe';
     var CACHE_KEY      = 'rd_cover_cache_v41';
@@ -190,6 +204,8 @@
     var MIN_TITLE_SCORE  = 0.35;
     var MIN_ARTIST_ANY   = 0.4;
     var LASTFM_PLACEHOLDER_HASH = '2a96cbd8b46e442fc41c2b86b821562f';
+
+    var isWindows = /windows|win32|win64/i.test(navigator.userAgent);
 
     var VERSION_MARKERS = /(english version|spanish version|russian version|instrumental|минус|minus|karaoke|караоке|extended mix|extended version|rework|dub version|acoustic version)/i;
 
@@ -214,14 +230,22 @@
       'хиты', 'лучшие', 'сборник', 'золотые', 'дискотека', 'избранное'
     ];
 
+    var player         = document.getElementById('player');
+    var playBtn        = document.getElementById('play-btn');
+    var playSvg        = document.getElementById('play-svg');
+    var muteBtn        = document.getElementById('mute-btn');
+    var mutePath       = document.getElementById('mute-path');
     var coverImg       = document.getElementById('cover-img');
     var artistEl       = document.getElementById('artist-el');
     var titleEl        = document.getElementById('title-el');
     var listenersEl    = document.getElementById('listeners-el');
     var historyList    = document.getElementById('history-list');
 
+    var userIntent = false, isPlaying = false, isLoading = false, isMuted = false;
     var currentTrackKey = '', currentTrackTitle = 'Нажмите Play', currentTrackArtist = 'Retro Radio';
     var currentArtwork = STATION_LOGO;
+    var reconnectTimer = null, reconnectAttempts = 0, playToken = 0;
+    var wakeLock = null;
 
     var workerCode = `
       var timer = null;
@@ -242,6 +266,12 @@
         updateMetadata();
       }
     };
+
+    var SVG_PLAY = '<path d="M7 5v14l11-7z"/>';
+    var SVG_STOP = '<path d="M6 6h12v12H6z"/>';
+    var SVG_LOAD = '<circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" stroke-dasharray="40 20" fill="none" class="spin"/>';
+    var VOL_HIGH = 'M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05A4.5 4.5 0 0 0 16.5 12zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z';
+    var VOL_MUTE = 'M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12c0-4.28-3-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z';
 
     var logBuffer = [];
     var LOG_MAX = 200;
@@ -326,6 +356,43 @@
         coverImg.removeAttribute('src');
       }
     });
+
+    function updateUI() {
+      if (isLoading) { playSvg.innerHTML = SVG_LOAD; playSvg.classList.remove('ico-play-shape'); }
+      else if (isPlaying) { playSvg.innerHTML = SVG_STOP; playSvg.classList.remove('ico-play-shape'); }
+      else { playSvg.innerHTML = SVG_PLAY; playSvg.classList.add('ico-play-shape'); }
+    }
+
+    function updateVolumeIcon() {
+      if (isMuted) {
+        mutePath.setAttribute('d', VOL_MUTE);
+        muteBtn.classList.add('is-muted');
+        muteBtn.setAttribute('aria-label', 'Включить звук');
+      } else {
+        mutePath.setAttribute('d', VOL_HIGH);
+        muteBtn.classList.remove('is-muted');
+        muteBtn.setAttribute('aria-label', 'Выключить звук');
+      }
+    }
+
+    async function requestWakeLock() {
+      if (!('wakeLock' in navigator)) return;
+      if (wakeLock) return;
+      try {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', function () { wakeLock = null; });
+        log('wake lock: ON');
+      } catch (e) {
+        log('wake lock error:', e && e.message);
+      }
+    }
+
+    function releaseWakeLock() {
+      if (wakeLock) {
+        try { wakeLock.release(); } catch (e) {}
+        wakeLock = null;
+      }
+    }
 
     var coverCache = (function () {
       try {
@@ -837,6 +904,12 @@
       } catch (e) {}
     }
 
+    function applyMediaSessionState() {
+      if (!('mediaSession' in navigator)) return;
+      try { navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused'; }
+      catch (e) {}
+    }
+
     function setMainCover(art) {
       var url = art || STATION_LOGO;
       if (coverImg.getAttribute('data-want') === url && coverImg.classList.contains('loaded')) {
@@ -894,6 +967,143 @@
         if (serverArt && serverArt !== STATION_LOGO) setMainCover(serverArt);
         else setMainCover(STATION_LOGO);
       });
+    }
+
+    function startRadio() {
+      if (isLoading) return;
+      isLoading = true;
+      updateUI();
+      var myToken = ++playToken;
+      try {
+        if (!player.src || player.src.indexOf(STREAM_URL) !== 0) {
+          player.src = STREAM_URL + '?r=' + Date.now();
+        }
+        player.volume = isMuted ? 0 : 1;
+        player.muted  = isMuted;
+      } catch (e) {}
+      var p = player.play();
+      if (p && p.catch) {
+        p.catch(function (err) {
+          if (myToken !== playToken) return;
+          if (err && err.name === 'AbortError') return;
+          isLoading = false; isPlaying = false; updateUI();
+          if (userIntent) scheduleReconnect();
+        });
+      }
+    }
+
+    function stopRadio() {
+      playToken++;
+      player.pause();
+      try { player.removeAttribute('src'); } catch (e) {}
+      isPlaying = false; isLoading = false;
+      updateUI(); applyMediaSessionState();
+      releaseWakeLock();
+    }
+
+    function toggleRadio(e) {
+      if (e) e.preventDefault();
+      if (userIntent) {
+        userIntent = false;
+        if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+        reconnectAttempts = 0;
+        stopRadio();
+      } else {
+        userIntent = true; reconnectAttempts = 0; startRadio();
+      }
+    }
+
+    function scheduleReconnect() {
+      if (!userIntent || reconnectTimer) return;
+      if (reconnectAttempts >= 6) { isLoading = false; updateUI(); return; }
+      reconnectAttempts++;
+      var delay = Math.min(15000, 800 * Math.pow(1.6, reconnectAttempts - 1));
+      isLoading = true; updateUI();
+      reconnectTimer = setTimeout(function () {
+        reconnectTimer = null;
+        if (!userIntent) { isLoading = false; updateUI(); return; }
+        tryReconnect();
+      }, delay);
+    }
+
+    function tryReconnect() {
+      var myToken = ++playToken;
+      try { player.src = STREAM_URL + '?r=' + Date.now(); } catch (e) {}
+      var p = player.play();
+      if (p && p.catch) {
+        p.catch(function (err) {
+          if (myToken !== playToken) return;
+          if (err && err.name === 'AbortError') return;
+          scheduleReconnect();
+        });
+      }
+    }
+
+    player.addEventListener('playing', function () {
+      isPlaying = true; isLoading = false; reconnectAttempts = 0;
+      updateUI(); applyMediaSessionState(); applyMediaSessionMetadata();
+      requestWakeLock();
+    });
+    player.addEventListener('pause', function () {
+      if (!userIntent) { isPlaying = false; isLoading = false; updateUI(); applyMediaSessionState(); }
+    });
+    player.addEventListener('ended', function () {
+      if (userIntent) scheduleReconnect();
+    });
+    player.addEventListener('error', function () {
+      var code = player.error && player.error.code;
+      if (!userIntent) { isPlaying = false; isLoading = false; updateUI(); return; }
+      if (code === 1) return;
+      if (code === 2 || code === 3) {
+        isPlaying = false; isLoading = true; updateUI();
+        scheduleReconnect();
+      }
+    });
+
+    window.addEventListener('online', function () {
+      if (!userIntent) return;
+      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+      reconnectAttempts = 0; isLoading = true; updateUI();
+      setTimeout(function () { if (userIntent) tryReconnect(); }, 800);
+    });
+    window.addEventListener('offline', function () {
+      if (!userIntent) return;
+      isLoading = true; updateUI();
+    });
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        return;
+      }
+      requestWakeLock();
+      if (userIntent && !player.paused && player.currentTime > 0) {
+        var testTime = player.currentTime;
+        setTimeout(function () {
+          if (player.currentTime === testTime && !player.paused && !player.ended) {
+            isLoading = true; updateUI(); tryReconnect();
+          }
+        }, 1500);
+      } else if (userIntent && (player.paused || player.ended)) {
+        isLoading = true; updateUI(); tryReconnect();
+      }
+    });
+
+    muteBtn.addEventListener('click', function () {
+      isMuted = !isMuted;
+      player.muted = isMuted; player.volume = isMuted ? 0 : 1;
+      updateVolumeIcon();
+    });
+    playBtn.addEventListener('click', toggleRadio);
+
+    if ('mediaSession' in navigator) {
+      try {
+        navigator.mediaSession.setActionHandler('play', function () {
+          userIntent = true; reconnectAttempts = 0; startRadio();
+        });
+        navigator.mediaSession.setActionHandler('pause', function () {
+          userIntent = false; stopRadio();
+        });
+      } catch (e) {}
     }
 
     function scheduleMetadata(delay) {
@@ -1028,6 +1238,7 @@
       toggleLogPanel(false);
     });
 
+    updateVolumeIcon();
     applyMediaSessionMetadata();
     updateMetadata();
   })();
