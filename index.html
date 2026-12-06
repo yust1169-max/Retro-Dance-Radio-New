@@ -24,7 +24,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap" rel="stylesheet">
   
-  <!-- Официальная библиотека laut.fm для работы с API -->
+  <!-- Официальная библиотека laut.fm -->
   <script type="text/javascript" src="https://api.laut.fm/js_tools/lautfm_js_tools.0.10.0.js.min.js"></script>
 
   <style>
@@ -197,7 +197,7 @@
     var STATION_LOGO   = 'https://i.postimg.cc/28VKXjCx/logo.png';
     var STREAM_URL     = 'https://stream.laut.fm/retrodance';
     var LASTFM_KEY     = '0cd72dd2343a7827721881b5fe407abe';
-    var CACHE_KEY      = 'rd_cover_cache_v41';
+    var CACHE_KEY      = 'rd_cover_cache_v42'; // Изменена версия кеша
     var CACHE_TTL      = 7 * 24 * 60 * 60 * 1000;
     var DEBUG          = true;
 
@@ -205,8 +205,6 @@
     var MIN_TITLE_SCORE  = 0.35;
     var MIN_ARTIST_ANY   = 0.4;
     var LASTFM_PLACEHOLDER_HASH = '2a96cbd8b46e442fc41c2b86b821562f';
-
-    var isWindows = /windows|win32|win64/i.test(navigator.userAgent);
 
     var VERSION_MARKERS = /(english version|spanish version|russian version|instrumental|минус|minus|karaoke|караоке|extended mix|extended version|rework|dub version|acoustic version)/i;
 
@@ -247,6 +245,7 @@
     var currentArtwork = STATION_LOGO;
     var reconnectTimer = null, reconnectAttempts = 0, playToken = 0;
     var wakeLock = null;
+    var lastApiUpdate = Date.now();
 
     var SVG_PLAY = '<path d="M7 5v14l11-7z"/>';
     var SVG_STOP = '<path d="M6 6h12v12H6z"/>';
@@ -330,8 +329,9 @@
       log('cover-img ERROR:', failedUrl);
       currentArtwork = STATION_LOGO;
       applyMediaSessionMetadata();
+      
+      coverImg.setAttribute('data-want', STATION_LOGO);
       if (failedUrl !== STATION_LOGO) {
-        coverImg.setAttribute('data-want', STATION_LOGO);
         coverImg.src = STATION_LOGO;
       } else {
         coverImg.removeAttribute('src');
@@ -893,7 +893,8 @@
 
     function setMainCover(art) {
       var url = art || STATION_LOGO;
-      if (coverImg.getAttribute('data-want') === url && coverImg.classList.contains('loaded')) {
+      // Если URL картинки не изменился, просто обновляем метаданные
+      if (coverImg.getAttribute('data-want') === url) {
         currentArtwork = url;
         applyMediaSessionMetadata();
         return;
@@ -917,7 +918,13 @@
         return;
       }
 
-      setMainCover(STATION_LOGO);
+      // Сначала показываем обложку от laut.fm (если она есть), чтобы не было пустоты
+      if (serverArt && serverArt !== STATION_LOGO) {
+        setMainCover(serverArt);
+      } else {
+        setMainCover(STATION_LOGO);
+      }
+
       log('Cover search started:', artist, '-', title);
 
       fetchCoverExternal(artist, title).then(function(result) {
@@ -1087,7 +1094,34 @@
       } catch (e) {}
     }
 
-    // --- ИНТЕГРАЦИЯ ОФИЦИАЛЬНОГО API LAUT.FM ---
+    // --- ОБНОВЛЕНИЕ МЕТАДАННЫХ ЧЕРЕЗ API LAUT.FM ---
+    
+    function processApiData(song) {
+      if (!song || !song.title) return;
+      
+      var artist = '';
+      if (song.artist) {
+          artist = typeof song.artist === 'string' ? song.artist : (song.artist.name || '');
+      }
+      if (!artist) artist = 'Retro Radio';
+      
+      var title = song.title;
+      var serverArt = song.cover || (song.artist && song.artist.image) || '';
+      var trackKey = normalize(artist) + ' - ' + normalize(title);
+
+      if (trackKey !== currentTrackKey) {
+        log('API update:', trackKey);
+        currentTrackKey = trackKey;
+        currentTrackTitle = title;
+        currentTrackArtist = artist;
+        titleEl.textContent = title;
+        artistEl.textContent = artist;
+        applyMediaSessionMetadata();
+        applyCoverForTrack(artist, title, trackKey, serverArt);
+      }
+      lastApiUpdate = Date.now();
+    }
+
     function initLautFmApi() {
       if (typeof laut === 'undefined' || !laut.fm) {
         log('laut.fm API not loaded yet, retrying in 1s...');
@@ -1097,31 +1131,9 @@
       
       var station = laut.fm.station('retrodance');
 
-      // Обновление текущего трека (истина = авто-обновление)
+      // Официальный метод с флагом авто-обновления
       station.current_song(function(song) {
-        if (!song || !song.title) return;
-        
-        var artist = '';
-        if (song.artist) {
-            artist = typeof song.artist === 'string' ? song.artist : (song.artist.name || '');
-        }
-        if (!artist) artist = 'Retro Radio';
-        
-        var title = song.title;
-        var serverArt = song.cover || (song.artist && song.artist.image) || '';
-        var trackKey = normalize(artist) + ' - ' + normalize(title);
-
-        log('track:', trackKey, '| same:', trackKey === currentTrackKey);
-
-        if (trackKey !== currentTrackKey) {
-          currentTrackKey = trackKey;
-          currentTrackTitle = title;
-          currentTrackArtist = artist;
-          titleEl.textContent = title;
-          artistEl.textContent = artist;
-          applyMediaSessionMetadata();
-          applyCoverForTrack(artist, title, trackKey, serverArt);
-        }
+        processApiData(song);
       }, true);
 
       // Обновление количества слушателей
@@ -1133,7 +1145,22 @@
       }, true);
     }
 
-    // Обновление истории треков через API laut.fm
+    // Страховка: если официальная библиотека "зависнет", делаем прямой запрос к API
+    setInterval(function() {
+      if (Date.now() - lastApiUpdate > 20000) { // Если данных нет 20 секунд
+        log('API seems stuck, manual fetch...');
+        fetch('https://api.laut.fm/station/retrodance/current_song?t=' + Date.now())
+          .then(function(r) { return r.json(); })
+          .then(function(data) {
+            if (data && data.title) {
+              processApiData(data);
+            }
+          }).catch(function(e) {
+            log('Manual API fetch error:', e);
+          });
+      }
+    }, 10000);
+
     function updateHistory() {
       if (typeof laut === 'undefined' || !laut.fm) return;
       var station = laut.fm.station('retrodance');
