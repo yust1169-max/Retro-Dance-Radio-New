@@ -23,6 +23,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap" rel="stylesheet">
+  
+  <!-- Официальная библиотека laut.fm для работы с API -->
+  <script type="text/javascript" src="https://api.laut.fm/js_tools/lautfm_js_tools.0.10.0.js.min.js"></script>
+
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     body { background-color: #0d0d0d; font-family: 'Inter', sans-serif; color: white; min-height: 100vh; display: flex; align-items: center; justify-content: center; overflow-x: hidden; }
@@ -192,15 +196,12 @@
 
     var STATION_LOGO   = 'https://i.postimg.cc/28VKXjCx/logo.png';
     var STREAM_URL     = 'https://stream.laut.fm/retrodance';
-    var AZURACAST_API  = 'https://radio.retrodanceradio.com/api/nowplaying/retro_dance_radio';
     var LASTFM_KEY     = '0cd72dd2343a7827721881b5fe407abe';
     var CACHE_KEY      = 'rd_cover_cache_v41';
     var CACHE_TTL      = 7 * 24 * 60 * 60 * 1000;
     var DEBUG          = true;
 
     var MIN_ARTIST_SCORE = 0.5;
-    var MID_POLL_DELAY   = 30000;
-    var END_OF_TRACK_WINDOW = 30;
     var MIN_TITLE_SCORE  = 0.35;
     var MIN_ARTIST_ANY   = 0.4;
     var LASTFM_PLACEHOLDER_HASH = '2a96cbd8b46e442fc41c2b86b821562f';
@@ -246,26 +247,6 @@
     var currentArtwork = STATION_LOGO;
     var reconnectTimer = null, reconnectAttempts = 0, playToken = 0;
     var wakeLock = null;
-
-    var workerCode = `
-      var timer = null;
-      self.onmessage = function(e) {
-        if (e.data && e.data.action === 'schedule') {
-          if (timer) clearTimeout(timer);
-          timer = setTimeout(function() {
-            self.postMessage('tick');
-          }, e.data.delay);
-        }
-      };
-    `;
-    var blob = new Blob([workerCode], {type: 'application/javascript'});
-    var metadataWorker = new Worker(URL.createObjectURL(blob));
-    
-    metadataWorker.onmessage = function(e) {
-      if (e.data === 'tick') {
-        updateMetadata();
-      }
-    };
 
     var SVG_PLAY = '<path d="M7 5v14l11-7z"/>';
     var SVG_STOP = '<path d="M6 6h12v12H6z"/>';
@@ -955,7 +936,7 @@
         }
 
         if (serverArt && serverArt !== STATION_LOGO) {
-          log('No verified external cover; using AzuraCast art as temporary fallback');
+          log('No verified external cover; using laut.fm art as temporary fallback');
           setMainCover(serverArt);
         } else {
           setMainCover(STATION_LOGO);
@@ -1106,82 +1087,89 @@
       } catch (e) {}
     }
 
-    function scheduleMetadata(delay) {
-      if (metadataWorker) {
-        metadataWorker.postMessage({ action: 'schedule', delay: delay });
+    // --- ИНТЕГРАЦИЯ ОФИЦИАЛЬНОГО API LAUT.FM ---
+    function initLautFmApi() {
+      if (typeof laut === 'undefined' || !laut.fm) {
+        log('laut.fm API not loaded yet, retrying in 1s...');
+        setTimeout(initLautFmApi, 1000);
+        return;
       }
+      
+      var station = laut.fm.station('retrodance');
+
+      // Обновление текущего трека (истина = авто-обновление)
+      station.current_song(function(song) {
+        if (!song || !song.title) return;
+        
+        var artist = '';
+        if (song.artist) {
+            artist = typeof song.artist === 'string' ? song.artist : (song.artist.name || '');
+        }
+        if (!artist) artist = 'Retro Radio';
+        
+        var title = song.title;
+        var serverArt = song.cover || (song.artist && song.artist.image) || '';
+        var trackKey = normalize(artist) + ' - ' + normalize(title);
+
+        log('track:', trackKey, '| same:', trackKey === currentTrackKey);
+
+        if (trackKey !== currentTrackKey) {
+          currentTrackKey = trackKey;
+          currentTrackTitle = title;
+          currentTrackArtist = artist;
+          titleEl.textContent = title;
+          artistEl.textContent = artist;
+          applyMediaSessionMetadata();
+          applyCoverForTrack(artist, title, trackKey, serverArt);
+        }
+      }, true);
+
+      // Обновление количества слушателей
+      station.listeners(function(data) {
+        var count = (typeof data === 'number') ? data : (data && data.total);
+        if (count && typeof count === 'number') {
+          listenersEl.textContent = count;
+        }
+      }, true);
     }
 
-    function updateMetadata() {
-      if (!navigator.onLine) { scheduleMetadata(MID_POLL_DELAY); return; }
-      fetchWithTimeout(AZURACAST_API + '?t=' + Date.now(), 5000)
-        .then(function (r) { return r.json(); })
-        .then(function (data) {
-          if (!data || !data.now_playing || !data.now_playing.song) {
-            scheduleMetadata(MID_POLL_DELAY); return;
-          }
-          var song = data.now_playing.song;
-          var artist = song.artist || 'Retro Radio';
-          var title  = song.title || 'Нажмите Play';
-          var serverArt = song.art || '';
-          var trackKey = normalize(artist) + ' - ' + normalize(title);
-
-          var nextDelay = MID_POLL_DELAY;
-          if (typeof data.now_playing.remaining === 'number' && data.now_playing.remaining > 0) {
-            var rem = data.now_playing.remaining;
-            nextDelay = (rem > END_OF_TRACK_WINDOW) ? MID_POLL_DELAY : Math.max(3000, (rem + 2) * 1000);
-          }
-          scheduleMetadata(nextDelay);
-
-          log('track:', trackKey, '| same:', trackKey === currentTrackKey, '| remaining:', (data.now_playing.remaining || '?'), '| next in', nextDelay, 'ms');
-
-          if (data.listeners && typeof data.listeners.total === 'number' && data.listeners.total > 0) {
-            listenersEl.textContent = data.listeners.total;
-          }
-
-          if (trackKey !== currentTrackKey) {
-            currentTrackKey = trackKey;
-            currentTrackTitle = title;
-            currentTrackArtist = artist;
-            titleEl.textContent = title;
-            artistEl.textContent = artist;
-            applyMediaSessionMetadata();
-            applyCoverForTrack(artist, title, trackKey, serverArt);
-          }
-        })
-        .catch(function () { scheduleMetadata(MID_POLL_DELAY); });
-    }
-
+    // Обновление истории треков через API laut.fm
     function updateHistory() {
-      if (!navigator.onLine) return;
-      fetchWithTimeout(AZURACAST_API + '?t=' + Date.now(), 5000)
-        .then(function (r) { return r.json(); })
-        .then(function (data) {
-          if (!data || !Array.isArray(data.song_history)) return;
-          historyList.innerHTML = '';
-          data.song_history.slice(0, 5).forEach(function (item) {
-            var song = item.song || {};
-            var div = document.createElement('div');
-            div.className = 'history-item';
-            var img = document.createElement('img');
-            img.className = 'history-thumb';
-            img.alt = '';
-            if (song.art) img.src = song.art;
-            var textDiv = document.createElement('div');
-            textDiv.className = 'history-text';
-            var aSpan = document.createElement('span');
-            aSpan.className = 'history-artist';
-            aSpan.textContent = song.artist || 'Retro Radio';
-            var tSpan = document.createElement('span');
-            tSpan.className = 'history-song-title';
-            tSpan.textContent = song.title || '';
-            textDiv.appendChild(aSpan);
-            textDiv.appendChild(tSpan);
-            div.appendChild(img);
-            div.appendChild(textDiv);
-            historyList.appendChild(div);
-          });
-        }).catch(function () {});
+      if (typeof laut === 'undefined' || !laut.fm) return;
+      var station = laut.fm.station('retrodance');
+      
+      station.history(function(data) {
+        if (!data || !Array.isArray(data)) return;
+        historyList.innerHTML = '';
+        data.slice(0, 5).forEach(function(item) {
+          var song = item.song || item;
+          var div = document.createElement('div');
+          div.className = 'history-item';
+          
+          var img = document.createElement('img');
+          img.className = 'history-thumb';
+          img.alt = '';
+          var cover = song.cover || (song.artist && song.artist.image) || STATION_LOGO;
+          img.src = cover;
+          
+          var textDiv = document.createElement('div');
+          textDiv.className = 'history-text';
+          
+          var aSpan = document.createElement('span');
+          aSpan.className = 'history-artist';
+          aSpan.textContent = (song.artist && song.artist.name) ? song.artist.name : (typeof song.artist === 'string' ? song.artist : 'Retro Radio');
+          
+          var tSpan = document.createElement('span');
+          tSpan.className = 'history-song-title';
+          tSpan.textContent = song.title || '';
+          
+          textDiv.appendChild(aSpan);
+          textDiv.appendChild(tSpan);
+          div.appendChild(img);
+          div.appendChild(textDiv);
+          historyList.appendChild(div);
+        });
+      }, 5);
     }
 
     document.querySelectorAll('.tab-btn').forEach(function (btn) {
@@ -1240,7 +1228,9 @@
 
     updateVolumeIcon();
     applyMediaSessionMetadata();
-    updateMetadata();
+    
+    // Запуск API laut.fm
+    initLautFmApi();
   })();
   </script>
 </body>
