@@ -191,10 +191,10 @@
     'use strict';
 
     var STATION_LOGO   = 'https://i.postimg.cc/28VKXjCx/logo.png';
-    var STREAM_URL     = 'https://stream.laut.fm/retrodance';
+    var STREAM_URL     = 'https://radio.retrodanceradio.com/listen/retro_dance_radio/128';
     var AZURACAST_API  = 'https://radio.retrodanceradio.com/api/nowplaying/retro_dance_radio';
     var LASTFM_KEY     = '0cd72dd2343a7827721881b5fe407abe';
-    var CACHE_KEY      = 'rd_cover_cache_v41';
+    var CACHE_KEY      = 'rd_cover_cache_v43'; // Обновлено для сброса кэша
     var CACHE_TTL      = 7 * 24 * 60 * 60 * 1000;
     var DEBUG          = true;
 
@@ -665,61 +665,11 @@
             }
           }
 
-          if (!bestNonComp) return null; 
+          if (!bestNonComp) return null;
           log('iTunes artist-only pick (studio album):', bestNonComp.artistName, '-', bestNonComp.collectionName);
           return bestNonComp.artworkUrl100.replace('100x100bb.jpg', '600x600bb.jpg').replace('100x100', '600x600');
         })
         .catch(function (e) { return null; });
-    }
-
-    function fetchArtistPhotoDeezer(artist) {
-      return new Promise(function(resolve) {
-        var cbName = 'dzArtistCb_' + Math.floor(Math.random() * 1000000);
-        var script = document.createElement('script');
-        window[cbName] = function(data) {
-          if (script.parentNode) script.parentNode.removeChild(script);
-          try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
-          
-          if (!data || !data.data || !data.data.length) {
-            log('Deezer artist photo: пусто');
-            return resolve(null);
-          }
-          
-          var artists = expandArtists(artist);
-          for (var i = 0; i < data.data.length; i++) {
-            var r = data.data[i];
-            if (!r.picture_xl) continue;
-            
-            var sa = 0;
-            for (var j = 0; j < artists.length; j++) {
-              var s = similarity(r.name, artists[j]);
-              if (s > sa) sa = s;
-            }
-            if (sa >= MIN_ARTIST_SCORE) {
-              log('Deezer artist photo pick:', r.name);
-              return resolve(r.picture_xl);
-            }
-          }
-          log('Deezer artist photo: не найдено совпадений');
-          resolve(null);
-        };
-        script.src = 'https://api.deezer.com/search/artist?q=' + encodeURIComponent(artist) + '&output=jsonp&callback=' + cbName;
-        script.onerror = function() {
-          if (script.parentNode) script.parentNode.removeChild(script);
-          try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
-          resolve(null);
-        };
-        document.body.appendChild(script);
-        
-        setTimeout(function() {
-          if (window[cbName]) {
-            if (script.parentNode) script.parentNode.removeChild(script);
-            try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
-            log('Deezer artist photo: timeout');
-            resolve(null);
-          }
-        }, 3500);
-      });
     }
 
     var lastFmQueue = Promise.resolve();
@@ -765,45 +715,9 @@
       });
     }
 
-    function fetchCoverAudioDB(artist) {
-      var url = 'https://www.theaudiodb.com/api/v1/json/2/search.php?s=' + encodeURIComponent(artist);
-      return fetchWithTimeout(url, 4000)
-        .then(function (r) { return r.json(); })
-        .then(function (data) {
-          if (!data || !data.artists || !data.artists.length) return null;
-          var bestA = null, bestScore = 0;
-          data.artists.forEach(function (a) {
-            var s = similarity(a.strArtist, artist);
-            if (s > bestScore) { bestScore = s; bestA = a; }
-          });
-          if (!bestA || bestScore < MIN_ARTIST_SCORE) return null;
-          return bestA.strArtistThumb || bestA.strArtistFanart || null;
-        })
-        .catch(function () { return null; });
-    }
-
-    function verifyCoverImage(url) {
-      return new Promise(function(resolve) {
-        if (!url || typeof url !== 'string') return resolve(false);
-        var testImage = new Image();
-        var finished = false;
-        var timer = setTimeout(function() { finish(false, 'timeout'); }, 6000);
-        function finish(ok, reason) {
-          if (finished) return;
-          finished = true;
-          clearTimeout(timer);
-          testImage.onload = null;
-          testImage.onerror = null;
-          if (!ok) log('Cover URL не загрузился:', reason || url);
-          resolve(ok);
-        }
-        testImage.onload = function() { finish(true); };
-        testImage.onerror = function() { finish(false, url); };
-        testImage.src = url;
-        if (testImage.complete && testImage.naturalWidth > 0) finish(true);
-      });
-    }
-
+    /* ============================================================
+       ФИНАЛЬНАЯ СБОРКА ОБЛОЖЕК (БЕЗ ФОТОГРАФИЙ ИСПОЛНИТЕЛЕЙ)
+    ============================================================ */
     function fetchCoverExternal(artist, title) {
       return Promise.all([
         fetchCoverDeezer(artist, title),
@@ -815,70 +729,23 @@
           { source: 'iTunes track', url: results[1], priority: 2 },
           { source: 'Last.fm track', url: results[2], priority: 1 }
         ].filter(function(x) { return !!x.url; });
-        candidates.sort(function(a, b) { return b.priority - a.priority; });
 
-        function tryTrackCandidate(index) {
-          if (index >= candidates.length) return findArtistFallback();
-          var candidate = candidates[index];
-          return verifyCoverImage(candidate.url).then(function(ok) {
-            if (ok) {
-              log('Cover selected and image verified:', candidate.source);
-              return { url: candidate.url, exact: true, source: candidate.source };
-            }
-            log('Источник обложки недоступен, пробую следующий:', candidate.source);
-            return tryTrackCandidate(index + 1);
-          });
+        if (candidates.length) {
+          candidates.sort(function(a, b) { return b.priority - a.priority; });
+          log('Cover selected:', candidates[0].source);
+          return { url: candidates[0].url, exact: true, source: candidates[0].source };
         }
 
-        function findArtistFallback() {
-          log('external: нет загружаемой обложки трека, ищем студийный альбом...');
-          return fetchArtistCoverITunes(artist).then(function(albumArt) {
-            if (albumArt) {
-              return verifyCoverImage(albumArt).then(function(ok) {
-                if (ok) {
-                  log('Cover selected and image verified: iTunes studio album (fallback)');
-                  return { url: albumArt, exact: false, source: 'iTunes artist album' };
-                }
-                log('iTunes album artwork URL недоступен');
-                return findArtistPhoto();
-              });
-            }
-            return findArtistPhoto();
-          });
-        }
+        log('external: обложка трека не найдена, ищем студийный альбом...');
+        return fetchArtistCoverITunes(artist).then(function(albumArt) {
+          if (albumArt) {
+            log('Cover selected: iTunes studio album (fallback)');
+            return { url: albumArt, exact: false, source: 'iTunes artist album' };
+          }
 
-        function findArtistPhoto() {
-          log('external: ищем фотографию исполнителя...');
-          return fetchArtistPhotoDeezer(artist).then(function(photoArt) {
-            if (photoArt) {
-              return verifyCoverImage(photoArt).then(function(ok) {
-                if (ok) {
-                  log('Cover selected and image verified: Deezer artist photo');
-                  return { url: photoArt, exact: false, source: 'Deezer artist photo' };
-                }
-                log('Deezer вернул фото, но сам файл изображения недоступен; пробую TheAudioDB');
-                return findAudioDBPhoto();
-              });
-            }
-            return findAudioDBPhoto();
-          });
-        }
-
-        function findAudioDBPhoto() {
-          return fetchCoverAudioDB(artist).then(function(audioDbArt) {
-            if (!audioDbArt) return null;
-            return verifyCoverImage(audioDbArt).then(function(ok) {
-              if (ok) {
-                log('Cover selected and image verified: TheAudioDB artist photo');
-                return { url: audioDbArt, exact: false, source: 'TheAudioDB artist photo' };
-              }
-              log('TheAudioDB photo URL недоступен');
-              return null;
-            });
-          });
-        }
-
-        return tryTrackCandidate(0);
+          log('external: студийных альбомов нет. Левые фото не ищем. Возврат null.');
+          return null;
+        });
       }).catch(function(e) {
         log('Cover search error:', e && e.message ? e.message : e);
         return null;
@@ -1143,10 +1010,22 @@
             currentTrackKey = trackKey;
             currentTrackTitle = title;
             currentTrackArtist = artist;
-            titleEl.textContent = title;
-            artistEl.textContent = artist;
-            applyMediaSessionMetadata();
-            applyCoverForTrack(artist, title, trackKey, serverArt);
+            
+            // --- ИСПРАВЛЕНИЕ СИНХРОНИЗАЦИИ ---
+            var elapsed = data.now_playing.elapsed || 0;
+            var syncDelay = 0;
+            if (elapsed < 20) {
+                syncDelay = (20 - elapsed) * 1000; 
+            }
+
+            setTimeout(function() {
+                if (currentTrackKey === trackKey) {
+                    titleEl.textContent = title;
+                    artistEl.textContent = artist;
+                    applyMediaSessionMetadata();
+                    applyCoverForTrack(artist, title, trackKey, serverArt);
+                }
+            }, syncDelay);
           }
         })
         .catch(function () { scheduleMetadata(MID_POLL_DELAY); });
